@@ -2,7 +2,7 @@
 
 const view = require("./view")
 
-const PLUGIN_VERSION = "1.3.0"
+const PLUGIN_VERSION = "1.4.0"
 const ORG_PAGE = "https://bigmodel.cn/usercenter/proj-mgmt/org-mgmt"
 const MASKED_ID = "••••••••••••"
 const VERIFY_TIMEOUT_MS = 45000

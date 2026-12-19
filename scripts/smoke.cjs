@@ -723,7 +723,7 @@ async function main() {
     assert(hasText(settingsTree, "套餐参数"), "settings section")
     assert(hasText(settingsTree, "组织 ID"), "org row")
     assert(hasText(settingsTree, "保存并验证"), "verify button")
-    assert(hasText(settingsTree, "1.3.0"), "version row")
+    assert(hasText(settingsTree, "1.4.0"), "version row")
     assert(hasText(settingsTree, "••••••••••••"), "IDs start masked")
 
     const orgEditor = env.state.editors[0]

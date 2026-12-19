@@ -1,6 +1,6 @@
 {
   "name": "opencode-glm-plugin",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "GLM Coding Plan quota panel for OpenCode Desktop: every plan on the account, quota windows, per-plan usage with cache hit rate.",
   "license": "MIT",
   "author": "huanlis",
