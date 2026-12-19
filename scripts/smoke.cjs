@@ -475,6 +475,9 @@ function makeUi() {
     iconButton: (props) => node("iconButton", props),
     field: (props) => node("field", props),
     select: (props) => node("select", props),
+    tabs: (props) => node("tabs", props),
+    chart: (props) => node("chart", props),
+    badge: (props) => node("badge", props),
     progressCircle: (props) => node("progressCircle", props),
     metric: (props) => node("metric", props),
     pill: (props) => node("pill", props),
@@ -623,17 +626,31 @@ async function main() {
 
     const panelTree = env.contributions.panels[0].render(viewObj, panelProps)
     assert(hasText(panelTree, "GLM 额度"), "panel title")
-    assert(hasText(panelTree, "总览"), "overview tab")
-    assert(hasText(panelTree, "个人套餐"), "personal tab")
-    assert(hasText(panelTree, "团队套餐"), "team tab")
     assert(hasText(panelTree, "12%"), "personal percentage")
     assert(hasText(panelTree, "78%"), "team percentage")
-
-    const teamTab = findNode(panelTree, function (node) {
-      return node.type === "button" && node.props.text === "团队套餐"
+    const tabsNode = findNode(panelTree, function (node) {
+      return node.type === "tabs"
     })
-    assert(teamTab, "team tab button exists")
-    teamTab.props.onPress({})
+    assert(tabsNode, "tabs use ui.tabs")
+    assert.deepStrictEqual(
+      tabsNode.props.items.map(function (item) {
+        return item.label
+      }),
+      ["总览", "个人套餐", "团队套餐"],
+      "tab labels",
+    )
+    assert.strictEqual(tabsNode.props.value, "overview", "overview tab selected")
+    assert.strictEqual(tabsNode.props.variant, "pill", "tabs are pills")
+    const overviewCharts = []
+    flatten(panelTree, overviewCharts)
+    assert(
+      overviewCharts.some(function (node) {
+        return node.type === "chart" && node.props.kind === "line"
+      }),
+      "usage charts are line charts",
+    )
+
+    tabsNode.props.onChange({ value: "plan-1" })
     const teamTree = env.contributions.panels[0].render(viewObj, panelProps)
     assert(hasText(teamTree, "每周积分"), "team limit kind")
     assert(hasText(teamTree, "已用 78%"), "team limit percentage")
@@ -643,6 +660,36 @@ async function main() {
     assert(hasText(teamTree, "缓存命中率"), "cache hit rate metric")
     assert(hasText(teamTree, "按模型"), "model breakdown")
     assert(hasText(teamTree, "glm-5.3"), "model name")
+    const levelBadge = findNode(teamTree, function (node) {
+      return node.type === "badge" && node.props.text === "team-pro"
+    })
+    assert(levelBadge, "plan level renders as a badge, not a button")
+    assert.strictEqual(
+      findNode(teamTree, function (node) {
+        return node.type === "pill"
+      }),
+      undefined,
+      "plan level is no longer ui.pill",
+    )
+    const teamTabs = findNode(teamTree, function (node) {
+      return node.type === "tabs"
+    })
+    assert.strictEqual(teamTabs.props.value, "plan-1", "team tab selected")
+    const chart = findNode(teamTree, function (node) {
+      return node.type === "chart" && node.props.key === "chart-plan-2-today"
+    })
+    assert(chart, "line chart present")
+    assert.strictEqual(chart.props.kind, "line", "chart kind line")
+    assert(chart.props.labels.length > 0, "chart labels")
+    assert(chart.props.series.length === 1 && chart.props.series[0].values.length > 0, "chart series")
+    assert(typeof chart.props.onHover === "function", "chart hover handler")
+    chart.props.onHover({ index: 0 })
+    const teamHoverTree = env.contributions.panels[0].render(viewObj, panelProps)
+    const hoveredChart = findNode(teamHoverTree, function (node) {
+      return node.type === "chart" && node.props.key === "chart-plan-2-today"
+    })
+    assert.strictEqual(hoveredChart.props.hoveredIndex, 0, "hover index is controlled")
+    hoveredChart.props.onHover(undefined)
 
     const titlebar = env.contributions.titlebars[0]
     const pill = titlebar.show()
@@ -749,7 +796,16 @@ async function main() {
     env.state.locale = "en"
     const enTree = env.contributions.panels[0].render(viewObj, panelProps)
     assert(hasText(enTree, "GLM Quota"), "English panel title")
-    assert(hasText(enTree, "Overview"), "English overview tab")
+    const enTabs = findNode(enTree, function (node) {
+      return node.type === "tabs"
+    })
+    assert(
+      enTabs &&
+        enTabs.props.items.some(function (item) {
+          return item.label === "Overview"
+        }),
+      "English overview tab",
+    )
 
     env.disposeWindow()
     env.disposeApp()

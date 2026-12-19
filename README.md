@@ -95,7 +95,7 @@ API Key 自动从 OpenCode 登录凭据读取（`~/.local/share/opencode/auth.js
 
 ## 兼容性
 
-- 面向 OpenCode Desktop **2.6.x**（`@opencode/plugin` 2.6.3，Psychoscript 契约 `1.20`）。
+- 面向 OpenCode Desktop **2.6.x**（`@opencode/plugin` 2.6.4，Psychoscript 契约 `1.22`）。
 - 迁移后的代码已改用 `plugin.toml` + CommonJS 脚本，不再需要 Vite/Solid 构建，也不再提供旧 Electron `.cjs` 入口。
 - GUI 插件 API 仍标注 experimental，桌面端大版本升级后建议先更新插件。
 - 首次启用时，OpenCode 会请求两项能力：`network`（请求智谱接口）与 `process`（读取环境变量和 OpenCode 登录凭据文件）；确认后才会运行。

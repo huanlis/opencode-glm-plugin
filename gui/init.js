@@ -21,10 +21,12 @@ module.exports = plugin.defineWindow((ctx) => {
   const busyStore = Store.Memory("busy", false)
 
   const tabSignal = ctx.CreateSignal()
+  const chartHoverSignal = ctx.CreateSignal()
   const nowSignal = ctx.CreateSignal()
   const localeSignal = ctx.CreateSignal()
 
   let tab = 0
+  let chartHover = { key: "", index: -1 }
   let nowMs = Date.now()
   let titleContribution = null
 
@@ -68,6 +70,7 @@ module.exports = plugin.defineWindow((ctx) => {
         busyStore.Version(),
         settingsStore.Version(),
         tabSignal.Version(),
+        chartHoverSignal.Version(),
         nowSignal.Version(),
         localeSignal.Version(),
       ].join("|"),
@@ -77,8 +80,18 @@ module.exports = plugin.defineWindow((ctx) => {
       busy: !!busyStore.Get(),
       now: nowMs,
       tab: tab,
+      chartHover: chartHover,
+      onChartHover: function (key, index) {
+        const nextIndex = typeof index === "number" && index >= 0 ? index : -1
+        if (chartHover.key === key && chartHover.index === nextIndex) return
+        chartHover.key = key
+        chartHover.index = nextIndex
+        chartHoverSignal.Fire()
+      },
       onSelectTab: function (index) {
         tab = index
+        chartHover.key = ""
+        chartHover.index = -1
         tabSignal.Fire()
       },
       onRefresh: refresh,

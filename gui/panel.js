@@ -85,8 +85,8 @@ function planCard(view, ui, state, plan, now) {
   const titleChildren = [
     ui.text(helpers.planTitle(t, plan), { size: 13, weight: "semibold", color: "text-strong" }),
   ]
-  if (plan.level) titleChildren.push(ui.pill({ text: plan.level, tone: "accent" }))
-  if (helpers.isLimitedOf(plan)) titleChildren.push(ui.pill({ text: t("state.limited"), tone: "danger" }))
+  if (plan.level) titleChildren.push(ui.badge({ key: "plan-level", text: plan.level, variant: "neutral" }))
+  if (helpers.isLimitedOf(plan)) titleChildren.push(ui.badge({ key: "plan-limited", text: t("state.limited"), variant: "danger" }))
 
   const children = [ui.row({ w: "full", gap: 6, align: "center", wrap: true }, titleChildren)]
   if (plan.status === "ok") {
@@ -144,56 +144,66 @@ function modelRow(view, ui, state, model, total, index) {
   ])
 }
 
-function barChart(view, ui, state, buckets, hourTicks) {
-  if (!buckets || buckets.length === 0) return ui.box({ w: "full", h: 4 })
-  let max = 1
+function chartScale(buckets, zh) {
+  let max = 0
   for (let i = 0; i < buckets.length; i++) {
-    if (buckets[i].tokens > max) max = buckets[i].tokens
+    const tokens = buckets[i] && typeof buckets[i].tokens === "number" ? buckets[i].tokens : 0
+    if (tokens > max) max = tokens
   }
-  const bars = []
+  let unit = 1
+  let suffix = ""
+  if (zh) {
+    if (max >= 1e8) {
+      unit = 1e8
+      suffix = "亿"
+    } else if (max >= 1e4) {
+      unit = 1e4
+      suffix = "万"
+    }
+  } else if (max >= 1e9) {
+    unit = 1e9
+    suffix = "B"
+  } else if (max >= 1e6) {
+    unit = 1e6
+    suffix = "M"
+  } else if (max >= 1e3) {
+    unit = 1e3
+    suffix = "K"
+  }
+  return { unit: unit, suffix: suffix }
+}
+
+function lineChart(view, ui, state, buckets, hourTicks, chartKey) {
+  if (!buckets || buckets.length === 0) return ui.box({ key: chartKey + "-empty", w: "full", h: 4 })
+  const units = chartScale(buckets, state.zh)
+  const labels = []
+  const values = []
   for (let i = 0; i < buckets.length; i++) {
-    const bucket = buckets[i]
-    const height = bucket.tokens > 0 ? Math.max(3, Math.round((bucket.tokens / max) * 72)) : 1
-    bars.push(
-      ui.col(
-        {
-          key: "bar-" + i,
-          grow: 1,
-          minW: 1,
-          h: 76,
-          justify: "end",
-          align: "stretch",
-          help: bucket.time + " · " + helpers.formatTokens(bucket.tokens, state.zh),
-        },
-        [
-          ui.box({
-            w: "full",
-            h: height,
-            fill: bucket.tokens > 0 ? "accent" : "surface-4",
-            radius: 2,
-          }),
-        ],
-      ),
-    )
+    const bucket = buckets[i] || {}
+    const tokens = typeof bucket.tokens === "number" && isFinite(bucket.tokens) ? bucket.tokens : 0
+    labels.push(helpers.tickLabel(bucket.time, hourTicks))
+    values.push(Math.round((tokens / units.unit) * 100) / 100)
   }
-
-  const n = buckets.length
-  const labels = [
-    ui.text(helpers.tickLabel(buckets[0].time, hourTicks), { size: 10, color: "text-weaker" }),
-  ]
-  if (n > 2) {
-    labels.push(
-      ui.text(helpers.tickLabel(buckets[Math.floor((n - 1) / 2)].time, hourTicks), { size: 10, color: "text-weaker" }),
-    )
+  const seriesName = state.t("usage.tokens") + (units.suffix ? " (" + units.suffix + ")" : "")
+  const props = {
+    key: "chart-" + chartKey,
+    kind: "line",
+    w: "full",
+    height: 84,
+    labels: labels,
+    series: [{ name: seriesName, values: values }],
+    onHover: view.Handler(function (event) {
+      const index = event && typeof event.index === "number" ? event.index : -1
+      if (state.onChartHover) state.onChartHover(chartKey, index)
+    }),
   }
-  if (n > 1) {
-    labels.push(ui.text(helpers.tickLabel(buckets[n - 1].time, hourTicks), { size: 10, color: "text-weaker" }))
+  if (state.chartHover && state.chartHover.key === chartKey) {
+    const hovered = state.chartHover.index
+    if (typeof hovered === "number" && hovered >= 0 && hovered < buckets.length) {
+      props.hoveredIndex = hovered
+    }
   }
-
-  return ui.col({ w: "full", gap: 4 }, [
-    ui.row({ w: "full", h: 76, gap: 2, align: "end", justify: "start" }, bars),
-    ui.row({ w: "full", gap: 4, justify: "between" }, labels),
-  ])
+  return ui.chart(props)
 }
 
 function usageSection(view, ui, state, title, range, options) {
@@ -233,7 +243,7 @@ function usageSection(view, ui, state, title, range, options) {
       )
     }
     children.push(ui.row({ w: "full", gap: 18, align: "end" }, totals))
-    children.push(barChart(view, ui, state, range.buckets || [], !!opts.hourTicks))
+    children.push(lineChart(view, ui, state, range.buckets || [], !!opts.hourTicks, opts.chartKey || "usage"))
 
     const models = range.models || []
     if (opts.showModels !== false && models.length > 0) {
@@ -269,10 +279,12 @@ function renderOverview(view, ui, state, snapshot) {
       hourTicks: true,
       showModels: false,
       scope: state.t("usage.account"),
+      chartKey: "overview-today",
     }),
     usageSection(view, ui, state, state.t("section.7d"), snapshot.usage7d, {
       showModels: false,
       scope: state.t("usage.account"),
+      chartKey: "overview-7d",
     }),
   ]
 }
@@ -286,60 +298,57 @@ function renderFoot(ui, state, fetchedAt) {
 
 function renderHeader(view, ui, state, plans, activeTab) {
   const t = state.t
-  const tabs = []
+  let tabs = null
   if (state.snapshot && state.snapshot.status === "ok" && plans.length > 0) {
-    tabs.push(
-      ui.button({
-        key: "tab-overview",
-        text: t("tab.overview"),
-        size: "small",
-        variant: activeTab === 0 ? "primary" : "ghost",
-        pressed: activeTab === 0,
-        onPress: view.Handler(function () {
-          state.onSelectTab(0)
-        }),
-      }),
-    )
+    const items = [{ id: "overview", label: t("tab.overview") }]
     for (let i = 0; i < plans.length; i++) {
-      const index = i + 1
-      tabs.push(
-        ui.button({
-          key: "tab-plan-" + i,
-          text: helpers.planTabName(t, plans[i]),
-          size: "small",
-          variant: activeTab === index ? "primary" : "ghost",
-          pressed: activeTab === index,
-          onPress: view.Handler(function () {
-            state.onSelectTab(index)
-          }),
-        }),
-      )
+      items.push({ id: "plan-" + i, label: helpers.planTabName(t, plans[i]) })
     }
-  }
-
-  const left = ui.row({ grow: 1, align: "center", justify: "start" }, [
-    ui.text(t("panel.title"), { size: 14, weight: "semibold", color: "text-strong" }),
-  ])
-  const right = ui.row({ grow: 1, align: "center", justify: "end" }, [
-    ui.iconButton({
-      icon: "refresh",
-      label: t("panel.refresh"),
-      help: t("panel.refresh"),
-      variant: "ghost",
+    const activeId = activeTab >= 1 && activeTab <= plans.length ? "plan-" + (activeTab - 1) : "overview"
+    tabs = ui.tabs({
+      key: "quota-tabs",
+      items: items,
+      value: activeId,
+      variant: "pill",
       size: "small",
-      disabled: state.busy,
-      onPress: view.Handler(function () {
-        state.onRefresh()
+      onChange: view.Handler(function (event) {
+        const value = event && typeof event.value === "string" ? event.value : "overview"
+        if (value === "overview") {
+          state.onSelectTab(0)
+          return
+        }
+        if (value.indexOf("plan-") === 0) {
+          const index = parseInt(value.slice(5), 10)
+          if (isFinite(index) && index >= 0 && index < plans.length) state.onSelectTab(index + 1)
+        }
       }),
-    }),
-  ])
-
-  const headerChildren = [left]
-  if (tabs.length > 0) {
-    headerChildren.push(ui.row({ gap: 4, align: "center", justify: "center", wrap: true }, tabs))
+    })
   }
-  headerChildren.push(right)
-  return ui.row({ w: "full", px: 12, py: 10, gap: 8, align: "center" }, headerChildren)
+
+  const refresh = ui.iconButton({
+    key: "quota-refresh",
+    icon: "refresh",
+    label: t("panel.refresh"),
+    help: t("panel.refresh"),
+    variant: "ghost",
+    size: "small",
+    disabled: state.busy,
+    onPress: view.Handler(function () {
+      state.onRefresh()
+    }),
+  })
+
+  const titleRow = ui.row({ key: "quota-title-row", w: "full", px: 12, pt: 10, pb: tabs ? 6 : 10, gap: 8, align: "center" }, [
+    ui.text(t("panel.title"), { key: "quota-title", size: 14, weight: "semibold", color: "text-strong", grow: 1 }),
+    refresh,
+  ])
+  const headerChildren = [titleRow]
+  if (tabs) {
+    headerChildren.push(
+      ui.row({ key: "quota-tabs-row", w: "full", px: 12, pb: 8, align: "center", justify: "center" }, [tabs]),
+    )
+  }
+  return ui.col({ key: "quota-header", w: "full" }, headerChildren)
 }
 
 function build(view, ui, state) {
@@ -360,10 +369,21 @@ function build(view, ui, state) {
       usageSection(view, ui, state, state.t("section.today"), selected.usageToday, {
         hourTicks: true,
         showModels: true,
+        chartKey: "plan-" + activeTab + "-today",
       }),
     )
-    body.push(usageSection(view, ui, state, state.t("section.7d"), selected.usage7d, { showModels: true }))
-    body.push(usageSection(view, ui, state, state.t("section.30d"), selected.usage30d, { showModels: true }))
+    body.push(
+      usageSection(view, ui, state, state.t("section.7d"), selected.usage7d, {
+        showModels: true,
+        chartKey: "plan-" + activeTab + "-7d",
+      }),
+    )
+    body.push(
+      usageSection(view, ui, state, state.t("section.30d"), selected.usage30d, {
+        showModels: true,
+        chartKey: "plan-" + activeTab + "-30d",
+      }),
+    )
     body.push(renderFoot(ui, state, snapshot.fetchedAt))
   } else {
     const overview = renderOverview(view, ui, state, snapshot)

@@ -37,6 +37,6 @@
     "access": "public"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.6.3"
+    "@opencode/plugin": "2.6.4"
   }
 }

@@ -95,7 +95,7 @@ Authentication: `Authorization: <raw key>` (no Bearer prefix).
 
 ## Compatibility
 
-- Built for OpenCode Desktop **2.6.x** (`@opencode/plugin` 2.6.3, Psychoscript contract `1.20`).
+- Built for OpenCode Desktop **2.6.x** (`@opencode/plugin` 2.6.4, Psychoscript contract `1.22`).
 - The migrated code ships `plugin.toml` + CommonJS scripts: no Vite/Solid build and no legacy Electron `.cjs` bundle.
 - The GUI plugin API is still marked experimental; update the plugin after a major desktop upgrade.
 - On first enable, OpenCode asks for two capabilities: `network` (Zhipu API requests) and `process` (reading environment variables and OpenCode's credential file). It runs after you confirm.
