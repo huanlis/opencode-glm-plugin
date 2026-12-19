@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-18
+
+- 迁移到 OpenCode Desktop 2.6.x 的 Psychoscript GUI 插件格式：`gui/plugin.toml` + `init.js` + `app.js`，修复升级到 2.6.3 后旧 Electron `.cjs` 插件不再加载的问题
+- 移除 Vite / Solid / Effect 构建与旧 `src/`、`dist/` 产物；包只发布 `gui/`
+- 数据层改用宿主提供的 `Http.FetchAsync`、`Process.RunAsync`、`Store`，并在 `plugin.toml` 声明 `network` / `process` 能力
+- 面板、标题栏徽标、+ 菜单入口与设置页改用声明式 `ui.*` 节点重建；保留多套餐、额度窗口、重置倒计时、今天/7 天/30 天用量、缓存命中率与按模型分解
+- 文案迁移到 `gui/locales/{zh,zht,en}.json`；版本号与 npm 已发布版本保持一致（待发布时再统一升级）
+
 ## 1.3.0 — 2026-12-07
 
 - 新增设置页：**设置 → GLM 额度**，图形化配置组织 ID、项目 ID 和套餐类型（自动 / 个人 / 团队），保存即生效，无需重启

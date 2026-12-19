@@ -1,0 +1,52 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "opencode-glm-plugin"
+name = "opencode-glm-plugin"
+version = "1.3.0"
+contract = "1.20"
+description = "GLM Coding Plan quota panel for OpenCode Desktop"
+capabilities = ["network", "process"]
+entry = "init.js"
+app = "app.js"
+
+[[stores]]
+name = "guiSettings"
+scope = "global"
+
+[[stores]]
+name = "quotaRequest"
+scope = "global"
+
+[[settings_search]]
+id = "quota-org"
+page = "quota"
+title = "GLM 额度：组织 ID"
+description = "配置 GLM 套餐的组织 ID"
+keywords = "glm quota 额度 组织 organization org"
+
+[[settings_search]]
+id = "quota-project"
+page = "quota"
+title = "GLM 额度：项目 ID"
+description = "配置 GLM 套餐的项目 ID"
+keywords = "glm quota 额度 项目 project"
+
+[[settings_search]]
+id = "quota-plantype"
+page = "quota"
+title = "GLM 额度：套餐类型"
+description = "自动 / 个人 / 团队套餐类型"
+keywords = "glm quota 额度 套餐 plan type"
+
+[[settings_search]]
+id = "quota-org-page"
+page = "quota"
+title = "GLM 额度：组织管理页"
+description = "打开智谱控制台的组织管理页"
+keywords = "glm quota 额度 控制台 console organization"
+
+[[settings_search]]
+id = "quota-version"
+page = "quota"
+title = "GLM 额度：插件版本"
+description = "查看当前插件版本"
+keywords = "glm quota 额度 version 版本"

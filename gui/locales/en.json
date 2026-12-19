@@ -1,5 +1,6 @@
-const en = {
+{
   "panel.title": "GLM Quota",
+  "panel.description": "Quota windows and usage for every GLM Coding Plan on the account.",
   "panel.refresh": "Refresh",
   "pill.label": "GLM {{pct}}% used",
   "pill.labelMulti": "GLM {{items}}",
@@ -20,9 +21,9 @@ const en = {
   "settings.version.title": "Plugin version",
   "settings.version.label": "Version",
   "settings.org": "Organization ID",
-  "settings.org.hint": "Leave empty to keep the current value; open the ",
-  "settings.org.page": "organization page",
-  "settings.org.pageSuffix": "",
+  "settings.org.hint": "Leave empty to keep the current value.",
+  "settings.org.pageTitle": "Organization page",
+  "settings.org.page": "Organization page",
   "settings.org.pageHint": "Opens the Zhipu console in your browser. Always follow the official console; the page address may change.",
   "settings.project": "Project ID",
   "settings.project.hint": "Leave empty to keep the current value, like proj_…",
@@ -32,6 +33,8 @@ const en = {
   "settings.planType.personal": "Personal (1)",
   "settings.planType.team": "Team (2)",
   "settings.save": "Save",
+  "settings.show": "Show",
+  "settings.hide": "Hide",
   "settings.verify": "Save & verify",
   "settings.saved": "Saved — the panel refreshes now",
   "settings.save.error": "Save failed",
@@ -72,14 +75,10 @@ const en = {
   "state.resetIn": "Resets {{time}}",
   "state.loading": "Loading…",
   "state.noKey": "No GLM API key found",
-  "state.noKeyHint":
-    "Sign in to the zhipuai-coding-plan provider in OpenCode, or set apiKey in this plugin's options in opencode.json.",
+  "state.noKeyHint": "Sign in to the zhipuai-coding-plan provider in OpenCode, or set apiKey in this plugin's options in opencode.json.",
   "state.error": "Request failed",
   "state.empty": "No quota data returned",
-  "state.emptyHint":
-    "Newer credit-based plans may need organization, project and planType in this plugin's options (see the bigmodel.cn console).",
+  "state.emptyHint": "Newer credit-based plans may need organization, project and planType in this plugin's options (see the bigmodel.cn console).",
   "foot.updated": "Updated {{time}}",
-  "foot.auto": "Auto-refreshes every 5 min",
+  "foot.auto": "Auto-refreshes every 5 min"
 }
-
-export default en

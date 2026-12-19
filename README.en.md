@@ -95,38 +95,42 @@ Authentication: `Authorization: <raw key>` (no Bearer prefix).
 
 ## Compatibility
 
-- Built for OpenCode Desktop **2.4.x** (`@opencode/plugin` pinned to 2.4.1).
+- Built for OpenCode Desktop **2.6.x** (`@opencode/plugin` 2.6.3, Psychoscript contract `1.20`).
+- The migrated code ships `plugin.toml` + CommonJS scripts: no Vite/Solid build and no legacy Electron `.cjs` bundle.
 - The GUI plugin API is still marked experimental; update the plugin after a major desktop upgrade.
+- On first enable, OpenCode asks for two capabilities: `network` (Zhipu API requests) and `process` (reading environment variables and OpenCode's credential file). It runs after you confirm.
 - Only the official GLM Coding Plan from Zhipu AI is supported; third-party relays and unofficial billing channels have no matching usage API.
 
 ## Architecture
 
-- `src/index.ts` — the server half (declares the plugin id only)
-- `src/gui.tsx` — the `./gui-experimental` entry: the window runs `setup`, the Electron main process runs `main`
-- `src/gui/main.ts` — fetches and caches data in the main process (Node fetch, no CORS) and hands it to the window through the `Ipc` contract
-- `src/gui/window.tsx` — registers the Panel / MenuItem / TitlebarItem, 5-minute auto refresh
-- `src/gui/panel.tsx` — the quota panel UI (Solid): progress bars, countdowns, SVG charts
+- `gui/plugin.toml` — plugin manifest (id, version, contract, capabilities, settings search)
+- `gui/app.js` — app half: fetches and caches data with `Http.FetchAsync`, reads env / `auth.json` with `Process.RunAsync`, shares data and refresh signals with windows through `Store`
+- `gui/init.js` — window half: registers Panel / MenuItem / TitlebarItem / SettingsPage, 1 s ticker and 5 min auto refresh
+- `gui/bigmodel.js` — Zhipu endpoints, plan discovery/dedup and usage aggregation
+- `gui/panel.js` — quota panel UI (declarative `ui.*` nodes: tabs, ring progress, bars, chart, model breakdown)
+- `gui/settings.js` — settings page UI (organization/project/plan type, save & verify, organization page link)
+- `gui/locales/*.json` — Simplified/Traditional Chinese and English catalogs
 
 ## Development
 
 ```sh
 npm install
-npm run dev      # vite build --watch, hot-reloads in the window after changes
-npm run smoke    # evaluates the bundle with host stubs and runs the real data path
-npm run typecheck
+npm run check    # manifest/locales/syntax checks + host-stub smoke test
+npm run smoke    # smoke test only
 ```
 
-To load it from a local directory while developing, put `"file://E:/opencodeProject/opencode-glm-plugin"` in `plugins`; `npm run dev` hot-reloads after code changes.
+To load it from a local directory while developing, launch Desktop once with `--plugin-dir`, or put `"file://E:/opencodeProject/opencode-glm-plugin"` in `plugins`. There is no build step; reload the plugin in Settings after changes, or use `opencode-desktop --plugin-hot` for hot reload.
 
 ## Publishing
 
 ```sh
 npm whoami       # confirm you are logged in first
-npm run check    # typecheck + build + smoke
-npm publish      # prepack runs typecheck and build again
+npm run check
+npm publish      # files ships only gui/
 ```
 
-`files` only ships `src` and `dist`; `prepack` keeps `dist/gui-experimental.cjs` in the tarball up to date.
+`files` only ships `gui`; `package.json`'s `./gui-experimental` export points at `./gui/plugin.toml`.
+See `docs/migration-opencode-2.6.3.md` for the migration and troubleshooting log.
 
 ## License
 

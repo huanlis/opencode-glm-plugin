@@ -95,38 +95,42 @@ API Key 自动从 OpenCode 登录凭据读取（`~/.local/share/opencode/auth.js
 
 ## 兼容性
 
-- 面向 OpenCode Desktop **2.4.x**（`@opencode/plugin` 固定 2.4.1）构建。
+- 面向 OpenCode Desktop **2.6.x**（`@opencode/plugin` 2.6.3，Psychoscript 契约 `1.20`）。
+- 迁移后的代码已改用 `plugin.toml` + CommonJS 脚本，不再需要 Vite/Solid 构建，也不再提供旧 Electron `.cjs` 入口。
 - GUI 插件 API 仍标注 experimental，桌面端大版本升级后建议先更新插件。
+- 首次启用时，OpenCode 会请求两项能力：`network`（请求智谱接口）与 `process`（读取环境变量和 OpenCode 登录凭据文件）；确认后才会运行。
 - 只支持智谱官方的 GLM Coding Plan 套餐；第三方中转或非官方计费渠道没有对应的用量接口。
 
 ## 架构
 
-- `src/index.ts` — server 半部（仅声明插件 id）
-- `src/gui.tsx` — `./gui-experimental` 入口，窗口跑 `setup`、Electron 主进程跑 `main`
-- `src/gui/main.ts` — 主进程拉取并缓存数据（Node fetch 无 CORS），经 `Ipc` 契约给窗口
-- `src/gui/window.tsx` — 注册 Panel / MenuItem / TitlebarItem，5 分钟自动刷新
-- `src/gui/panel.tsx` — 额度面板 UI（Solid），进度条 / 倒计时 / SVG 趋势图
+- `gui/plugin.toml` — 插件清单（id、版本、契约、权限能力、设置搜索项）
+- `gui/app.js` — 应用半部：用 `Http.FetchAsync` 拉取并缓存数据，用 `Process.RunAsync` 读取环境变量 / `auth.json`，通过 `Store` 与窗口共享数据和刷新信号
+- `gui/init.js` — 窗口半部：注册 Panel / MenuItem / TitlebarItem / SettingsPage，1 秒倒计时与 5 分钟自动刷新
+- `gui/bigmodel.js` — 智谱接口协议、套餐发现/去重、用量聚合
+- `gui/panel.js` — 额度面板 UI（声明式 `ui.*` 节点：页签、环形进度、进度条、柱状图、模型分解）
+- `gui/settings.js` — 设置页 UI（组织/项目/套餐类型、保存并验证、组织管理页入口）
+- `gui/locales/*.json` — 中文（简/繁）与英文文案
 
 ## 开发
 
 ```sh
 npm install
-npm run dev      # vite build --watch，改动后窗口内热重载
-npm run smoke    # 用宿主 stub 评估 bundle 并跑真实数据链路
-npm run typecheck
+npm run check    # 校验清单/文案/语法，并运行宿主 stub 冒烟测试
+npm run smoke    # 仅运行冒烟测试
 ```
 
-本地目录加载（开发时）：在 `plugins` 里写 `"file://E:/opencodeProject/opencode-glm-plugin"`，改完代码 `npm run dev` 会热重载。
+本地目录加载（开发时）：用 Desktop 的 `--plugin-dir` 启动一次，或在 `plugins` 里写 `"file://E:/opencodeProject/opencode-glm-plugin"`。源码无需构建；修改后在设置里重新加载插件，或使用 `opencode-desktop --plugin-hot` 热重载。
 
 ## 发布
 
 ```sh
 npm whoami       # 先确认已登录
-npm run check    # typecheck + build + smoke
-npm publish      # prepack 会再跑一遍 typecheck 和 build
+npm run check
+npm publish      # files 只带 gui 目录
 ```
 
-`files` 只带 `src` 和 `dist`，`prepack` 保证 tarball 里的 `dist/gui-experimental.cjs` 是最新构建产物。
+`files` 只发布 `gui`；`package.json` 的 `./gui-experimental` 导出指向 `./gui/plugin.toml`。
+迁移背景与排查记录见 `docs/migration-opencode-2.6.3.md`。
 
 ## License
 
