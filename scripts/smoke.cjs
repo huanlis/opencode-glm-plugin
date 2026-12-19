@@ -329,9 +329,11 @@ function createEnv() {
   }
 
   const disposable = eventSignal()
+  const appDisposable = eventSignal()
 
   const appCtx = {
     options: { organization: "org-test", project: "proj-test", planType: 2 },
+    Disposing: appDisposable,
     GetService(name) {
       const map = { Http: Http, Store: Store, Contracts: Contracts, Process: Process, App: App }
       if (!map[name]) throw new Error("app: unknown service " + name)
@@ -436,6 +438,9 @@ function createEnv() {
       verifyResult: function () { return memory.get("verifyResult") },
     },
     contract: contract,
+    disposeApp() {
+      appDisposable.fire("quit")
+    },
     disposeWindow() {
       disposable.fire("window-close")
     },
@@ -658,10 +663,34 @@ async function main() {
     assert(hasText(settingsTree, "组织 ID"), "org row")
     assert(hasText(settingsTree, "保存并验证"), "verify button")
     assert(hasText(settingsTree, "1.3.0"), "version row")
+    assert(hasText(settingsTree, "••••••••••••"), "IDs start masked")
 
     const orgEditor = env.state.editors[0]
     const projectEditor = env.state.editors[1]
     assert(orgEditor && projectEditor, "two editors created")
+    assert.strictEqual(orgEditor.Text(), "org-test", "org editor synced from state")
+    assert.strictEqual(projectEditor.Text(), "proj-test", "project editor synced from state")
+    assert(
+      !findNode(settingsTree, function (node) {
+        return node.type === "field" && node.props.editor === orgEditor
+      }),
+      "ID field is masked until revealed",
+    )
+
+    const orgToggle = findNode(settingsTree, function (node) {
+      return node.type === "iconButton" && node.props.key === "quota-org-toggle"
+    })
+    assert(orgToggle && typeof orgToggle.props.onPress === "function", "org reveal toggle")
+    orgToggle.props.onPress({})
+    settingsTree = page.render(viewObj)
+    const orgField = findNode(settingsTree, function (node) {
+      return node.type === "field" && node.props.editor === orgEditor
+    })
+    assert(orgField, "revealed org ID renders a ui.field")
+    assert.strictEqual(orgField.props.disabled, undefined, "revealed org field is editable")
+    assert.strictEqual(orgField.props.readOnly, undefined, "revealed org field is not read-only")
+    assert.strictEqual(orgField.props.editor, orgEditor, "revealed field uses the host editor")
+
     orgEditor.SetText(" org-ui ")
     projectEditor.SetText(" proj-ui ")
     const select = findNode(settingsTree, function (node) {
@@ -683,6 +712,10 @@ async function main() {
 
     const saved = env.Stores.guiSettings().Get()
     assert.deepStrictEqual(saved, { organization: "org-ui", project: "proj-ui", planType: 1 })
+    await waitFor(function () {
+      const state = env.Stores.settingsState().Get()
+      return state && state.gui.organization === "org-ui" && state.effective.planType === 1
+    })
     const settings1 = env.Stores.settingsState().Get()
     assert.strictEqual(settings1.gui.organization, "org-ui")
     assert.strictEqual(settings1.effective.organization, "org-ui")
@@ -719,6 +752,7 @@ async function main() {
     assert(hasText(enTree, "Overview"), "English overview tab")
 
     env.disposeWindow()
+    env.disposeApp()
     console.log("SMOKE TEST OK")
   } finally {
     Module._load = originalLoad

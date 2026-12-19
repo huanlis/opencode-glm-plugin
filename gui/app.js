@@ -5,6 +5,7 @@ const bigmodel = require("./bigmodel")
 const creds = require("./creds")
 
 const MIN_INTERVAL_MS = 90000
+const POLL_INTERVAL_MS = 150
 
 module.exports = plugin.defineApp((ctx) => {
   const Http = ctx.GetService("Http")
@@ -12,12 +13,12 @@ module.exports = plugin.defineApp((ctx) => {
   const Process = ctx.GetService("Process")
   const App = ctx.GetService("App")
 
-  // Window -> app requests go through persisted Store.Value entries: a window
-  // write is visible to this half, while Store.Memory writes are window-local.
+  // Shared between the app half and every window half. The app half has no
+  // Store.Changed delivery of its own, so requests are picked up by a timer.
   const settingsStore = Store.Value("guiSettings", { organization: "", project: "", planType: 0 })
   const requestStore = Store.Value("quotaRequest", { refresh: 0, verify: 0 })
 
-  // App -> window state: written here, read by every window.
+  // App -> window state.
   const snapshotStore = Store.Memory("snapshot", null)
   const busyStore = Store.Memory("busy", false)
   const settingsStateStore = Store.Memory("settingsState", null)
@@ -25,6 +26,8 @@ module.exports = plugin.defineApp((ctx) => {
 
   let inflight = null
   let loadGeneration = 0
+  let lastGuiKey = ""
+  let lastRefresh = 0
   let lastVerify = 0
   let externalPromise = null
   let externalResult = creds.EMPTY
@@ -36,6 +39,19 @@ module.exports = plugin.defineApp((ctx) => {
       organization: typeof value.organization === "string" ? value.organization : "",
       project: typeof value.project === "string" ? value.project : "",
       planType: typeof value.planType === "number" ? value.planType : 0,
+    }
+  }
+
+  function guiKey(gui) {
+    return JSON.stringify([gui.organization, gui.project, gui.planType])
+  }
+
+  function readRequest() {
+    const value = requestStore.Get()
+    if (!value || typeof value !== "object") return { refresh: 0, verify: 0 }
+    return {
+      refresh: typeof value.refresh === "number" ? value.refresh : 0,
+      verify: typeof value.verify === "number" ? value.verify : 0,
     }
   }
 
@@ -167,37 +183,74 @@ module.exports = plugin.defineApp((ctx) => {
     return promise
   }
 
-  // The settings page saved new values: publish the state and reload the quota.
-  settingsStore.Changed.Connect(function () {
-    publishSettingsState()
-    load(true).catch(function () {})
-  })
+  function verifyWith(snapshot, nonce) {
+    verifyResultStore.Set(Object.assign({ verify: nonce }, summarize(snapshot)))
+  }
 
-  // A window asked for a refresh or a save-and-verify run.
-  requestStore.Changed.Connect(function () {
-    const request = requestStore.Get() || {}
-    const verify = typeof request.verify === "number" ? request.verify : 0
-    const verifyRun = verify > lastVerify
-    if (verifyRun) lastVerify = verify
+  function forceLoadForVerification(nonce) {
     load(true).then(
       function (snapshot) {
-        if (verifyRun) verifyResultStore.Set(Object.assign({ verify: verify }, summarize(snapshot)))
+        verifyWith(snapshot, nonce)
       },
       function (cause) {
-        if (verifyRun) {
-          verifyResultStore.Set({
-            verify: verify,
+        verifyWith(
+          {
             status: "error",
             message: cause && cause.message ? cause.message : String(cause),
             plans: [],
-            at: Date.now(),
-          })
-        }
+            limits: [],
+          },
+          nonce,
+        )
       },
     )
-  })
+  }
+
+  // The app half does not receive Store.Value.Changed signals in the current host.
+  // Poll the two requested stores on a light timer and act on version changes.
+  function pollStores() {
+    let needsLoad = false
+    let verifyNonce = 0
+
+    const gui = guiSettings()
+    const nextGuiKey = guiKey(gui)
+    if (nextGuiKey !== lastGuiKey) {
+      lastGuiKey = nextGuiKey
+      publishSettingsState()
+      needsLoad = true
+    }
+
+    const request = readRequest()
+    if (request.refresh !== lastRefresh) {
+      lastRefresh = request.refresh
+      needsLoad = true
+    }
+    if (request.verify !== lastVerify) {
+      lastVerify = request.verify
+      verifyNonce = request.verify
+      needsLoad = true
+    }
+
+    if (needsLoad) {
+      if (verifyNonce > 0) forceLoadForVerification(verifyNonce)
+      else load(true).catch(function () {})
+    }
+  }
+
+  const initialGui = guiSettings()
+  const initialRequest = readRequest()
+  lastGuiKey = guiKey(initialGui)
+  lastRefresh = initialRequest.refresh
+  lastVerify = initialRequest.verify
 
   publishSettingsState()
   if (!bigmodel.readOptions(rawOptions()).apiKey) ensureExternal()
   load(false).catch(function () {})
+
+  const pollTimer = setInterval(pollStores, POLL_INTERVAL_MS)
+  if (ctx.Disposing && typeof ctx.Disposing.Connect === "function") {
+    ctx.Disposing.Connect(function () {
+      clearInterval(pollTimer)
+    })
+  }
 })
