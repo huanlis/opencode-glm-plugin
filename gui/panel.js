@@ -173,37 +173,195 @@ function chartScale(buckets, zh) {
   return { unit: unit, suffix: suffix }
 }
 
+const CHART_W = 350
+const CHART_H = 100
+const CHART_LEFT = 4
+const CHART_RIGHT = 346
+const CHART_TOP = 6
+const CHART_BOTTOM = 90
+
+function round2(value) {
+  return Math.round(value * 100) / 100
+}
+
+function smoothPath(points, closeArea) {
+  if (points.length === 0) return ""
+  let d = "M " + round2(points[0].x) + " " + round2(points[0].y)
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i]
+    const p1 = points[i]
+    const p2 = points[i + 1]
+    const p3 = points[i + 2] || p2
+    let c1x = p1.x + (p2.x - p0.x) / 6
+    let c1y = p1.y + (p2.y - p0.y) / 6
+    let c2x = p2.x - (p3.x - p1.x) / 6
+    let c2y = p2.y - (p3.y - p1.y) / 6
+    if (c1y < CHART_TOP) c1y = CHART_TOP
+    if (c1y > CHART_BOTTOM) c1y = CHART_BOTTOM
+    if (c2y < CHART_TOP) c2y = CHART_TOP
+    if (c2y > CHART_BOTTOM) c2y = CHART_BOTTOM
+    d +=
+      " C " +
+      round2(c1x) +
+      " " +
+      round2(c1y) +
+      " " +
+      round2(c2x) +
+      " " +
+      round2(c2y) +
+      " " +
+      round2(p2.x) +
+      " " +
+      round2(p2.y)
+  }
+  if (closeArea) {
+    const last = points[points.length - 1]
+    const first = points[0]
+    d += " L " + round2(last.x) + " " + CHART_BOTTOM + " L " + round2(first.x) + " " + CHART_BOTTOM + " Z"
+  }
+  return d
+}
+
+function pointerIndex(event, count) {
+  if (!event || event.inside === false) return -1
+  let nx
+  if (typeof event.nx === "number" && isFinite(event.nx)) {
+    nx = event.nx
+  } else if (typeof event.x === "number" && typeof event.width === "number" && event.width > 0) {
+    nx = event.x / event.width
+  } else {
+    return -1
+  }
+  let ratio = (nx * CHART_W - CHART_LEFT) / (CHART_RIGHT - CHART_LEFT)
+  if (ratio < 0) ratio = 0
+  if (ratio > 1) ratio = 1
+  if (count <= 1) return 0
+  return Math.round(ratio * (count - 1))
+}
+
 function lineChart(view, ui, state, buckets, hourTicks, chartKey) {
   if (!buckets || buckets.length === 0) return ui.box({ key: chartKey + "-empty", w: "full", h: 4 })
   const units = chartScale(buckets, state.zh)
   const labels = []
-  const values = []
+  const points = []
+  let maxTokens = 0
   for (let i = 0; i < buckets.length; i++) {
     const bucket = buckets[i] || {}
     const tokens = typeof bucket.tokens === "number" && isFinite(bucket.tokens) ? bucket.tokens : 0
+    if (tokens > maxTokens) maxTokens = tokens
     labels.push(helpers.tickLabel(bucket.time, hourTicks))
-    values.push(Math.round((tokens / units.unit) * 100) / 100)
   }
-  const seriesName = state.t("usage.tokens") + (units.suffix ? " (" + units.suffix + ")" : "")
-  const props = {
+  const maxValue = Math.max(maxTokens / units.unit, 0.0001) * 1.08
+  for (let i = 0; i < buckets.length; i++) {
+    const bucket = buckets[i] || {}
+    const tokens = typeof bucket.tokens === "number" && isFinite(bucket.tokens) ? bucket.tokens : 0
+    const value = tokens / units.unit
+    const x = buckets.length === 1 ? (CHART_LEFT + CHART_RIGHT) / 2 : CHART_LEFT + (i * (CHART_RIGHT - CHART_LEFT)) / (buckets.length - 1)
+    const y = CHART_BOTTOM - (value / maxValue) * (CHART_BOTTOM - CHART_TOP)
+    points.push({ x: x, y: y })
+  }
+
+  let hovered = -1
+  if (state.chartHover && state.chartHover.key === chartKey) {
+    const index = state.chartHover.index
+    if (typeof index === "number" && index >= 0 && index < buckets.length) hovered = index
+  }
+
+  const shapes = [
+    { kind: "line", from: [CHART_LEFT, CHART_TOP], to: [CHART_RIGHT, CHART_TOP], color: "border-weak", width: 1 },
+    {
+      kind: "line",
+      from: [CHART_LEFT, (CHART_TOP + CHART_BOTTOM) / 2],
+      to: [CHART_RIGHT, (CHART_TOP + CHART_BOTTOM) / 2],
+      color: "border-weak",
+      width: 1,
+    },
+    { kind: "line", from: [CHART_LEFT, CHART_BOTTOM], to: [CHART_RIGHT, CHART_BOTTOM], color: "border-weak", width: 1 },
+    { kind: "path", d: smoothPath(points, true), fill: "accent-subtle" },
+    { kind: "path", d: smoothPath(points, false), stroke: "accent", strokeWidth: 2.2, cap: "round", join: "round" },
+  ]
+  if (hovered >= 0) {
+    const hx = points[hovered].x
+    const hy = points[hovered].y
+    shapes.push({
+      kind: "line",
+      from: [hx, CHART_TOP],
+      to: [hx, CHART_BOTTOM],
+      color: "border-base",
+      width: 1,
+      dash: [4, 4],
+    })
+    shapes.push({ kind: "circle", center: [hx, hy], radius: 6, fill: "accent-subtle" })
+    shapes.push({ kind: "circle", center: [hx, hy], radius: 3.2, fill: "accent" })
+  }
+
+  const hoveredBucket = hovered >= 0 ? buckets[hovered] || {} : null
+  const readout = ui.row(
+    {
+      key: "chart-" + chartKey + "-readout",
+      w: "full",
+      h: 14,
+      gap: 6,
+      align: "center",
+      opacity: hovered >= 0 ? 1 : 0,
+    },
+    [
+      ui.text(hovered >= 0 ? labels[hovered] : " ", { key: "chart-readout-label", size: 10, color: "text-weak" }),
+      ui.text(" ", { grow: 1, size: 10, color: "text-weak" }),
+      ui.text(
+        hovered >= 0 ? helpers.formatTokens(typeof hoveredBucket.tokens === "number" ? hoveredBucket.tokens : 0, state.zh) : " ",
+        { key: "chart-readout-value", size: 10, weight: "medium", color: "text-strong", tabular: true },
+      ),
+    ],
+  )
+
+  const canvas = ui.canvas({
     key: "chart-" + chartKey,
-    kind: "line",
     w: "full",
-    height: 84,
-    labels: labels,
-    series: [{ name: seriesName, values: values }],
-    onHover: view.Handler(function (event) {
-      const index = event && typeof event.index === "number" ? event.index : -1
+    h: 84,
+    viewBox: [CHART_W, CHART_H],
+    shapes: shapes,
+    cursor: "crosshair",
+    onPointerMove: view.Handler(function (event) {
+      const index = pointerIndex(event, buckets.length)
       if (state.onChartHover) state.onChartHover(chartKey, index)
     }),
+    onPointerDown: view.Handler(function (event) {
+      const index = pointerIndex(event, buckets.length)
+      if (state.onChartHover) state.onChartHover(chartKey, index)
+    }),
+    onHover: view.Handler(function (event) {
+      if (!event || event.entered === false) {
+        if (state.onChartHover) state.onChartHover(chartKey, -1)
+      }
+    }),
+  })
+
+  const axis = ui.col({ key: "chart-" + chartKey + "-axis", w: 38, h: 84, gap: 0, pt: 5, pb: 8, justify: "between", align: "end" }, [
+    ui.text(helpers.formatTokens(maxTokens, state.zh), { size: 10, color: "text-weaker", tabular: true }),
+    ui.text(helpers.formatTokens(maxTokens / 2, state.zh), { size: 10, color: "text-weaker", tabular: true }),
+    ui.text("0", { size: 10, color: "text-weaker", tabular: true }),
+  ])
+
+  const tickLabels = [ui.text(labels[0], { key: "tick-0", size: 10, color: "text-weaker" })]
+  if (buckets.length > 2) {
+    tickLabels.push(
+      ui.text(labels[Math.floor((buckets.length - 1) / 2)], {
+        key: "tick-mid",
+        size: 10,
+        color: "text-weaker",
+      }),
+    )
   }
-  if (state.chartHover && state.chartHover.key === chartKey) {
-    const hovered = state.chartHover.index
-    if (typeof hovered === "number" && hovered >= 0 && hovered < buckets.length) {
-      props.hoveredIndex = hovered
-    }
+  if (buckets.length > 1) {
+    tickLabels.push(ui.text(labels[buckets.length - 1], { key: "tick-last", size: 10, color: "text-weaker" }))
   }
-  return ui.chart(props)
+
+  return ui.col({ key: "chart-" + chartKey + "-wrap", w: "full", gap: 2 }, [
+    readout,
+    ui.row({ key: "chart-" + chartKey + "-plot", w: "full", gap: 6, align: "center" }, [axis, canvas]),
+    ui.row({ key: "chart-" + chartKey + "-ticks", w: "full", pl: 44, gap: 4, justify: "between" }, tickLabels),
+  ])
 }
 
 function usageSection(view, ui, state, title, range, options) {
@@ -338,17 +496,18 @@ function renderHeader(view, ui, state, plans, activeTab) {
     }),
   })
 
-  const titleRow = ui.row({ key: "quota-title-row", w: "full", px: 12, pt: 10, pb: tabs ? 6 : 10, gap: 8, align: "center" }, [
-    ui.text(t("panel.title"), { key: "quota-title", size: 14, weight: "semibold", color: "text-strong", grow: 1 }),
-    refresh,
-  ])
-  const headerChildren = [titleRow]
+  const headerChildren = [
+    ui.row({ key: "quota-title", grow: 1, minW: 0, align: "center", justify: "start" }, [
+      ui.text(t("panel.title"), { size: 14, weight: "semibold", color: "text-strong", truncate: true }),
+    ]),
+  ]
   if (tabs) {
-    headerChildren.push(
-      ui.row({ key: "quota-tabs-row", w: "full", px: 12, pb: 8, align: "center", justify: "center" }, [tabs]),
-    )
+    headerChildren.push(ui.row({ key: "quota-tabs", align: "center", justify: "center" }, [tabs]))
   }
-  return ui.col({ key: "quota-header", w: "full" }, headerChildren)
+  headerChildren.push(
+    ui.row({ key: "quota-refresh-wrap", grow: 1, align: "center", justify: "end" }, [refresh]),
+  )
+  return ui.row({ key: "quota-header", w: "full", px: 12, py: 8, gap: 8, align: "center", wrap: false }, headerChildren)
 }
 
 function build(view, ui, state) {

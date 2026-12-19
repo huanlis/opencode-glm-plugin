@@ -477,6 +477,7 @@ function makeUi() {
     select: (props) => node("select", props),
     tabs: (props) => node("tabs", props),
     chart: (props) => node("chart", props),
+    canvas: (props) => node("canvas", props),
     badge: (props) => node("badge", props),
     progressCircle: (props) => node("progressCircle", props),
     metric: (props) => node("metric", props),
@@ -645,9 +646,9 @@ async function main() {
     flatten(panelTree, overviewCharts)
     assert(
       overviewCharts.some(function (node) {
-        return node.type === "chart" && node.props.kind === "line"
+        return node.type === "canvas" && Array.isArray(node.props.shapes)
       }),
-      "usage charts are line charts",
+      "usage charts are smooth canvas curves",
     )
 
     tabsNode.props.onChange({ value: "plan-1" })
@@ -676,20 +677,26 @@ async function main() {
     })
     assert.strictEqual(teamTabs.props.value, "plan-1", "team tab selected")
     const chart = findNode(teamTree, function (node) {
-      return node.type === "chart" && node.props.key === "chart-plan-2-today"
+      return node.type === "canvas" && node.props.key === "chart-plan-2-today"
     })
-    assert(chart, "line chart present")
-    assert.strictEqual(chart.props.kind, "line", "chart kind line")
-    assert(chart.props.labels.length > 0, "chart labels")
-    assert(chart.props.series.length === 1 && chart.props.series[0].values.length > 0, "chart series")
-    assert(typeof chart.props.onHover === "function", "chart hover handler")
-    chart.props.onHover({ index: 0 })
+    assert(chart, "smooth curve chart present")
+    const curve = chart.props.shapes.find(function (shape) {
+      return shape.kind === "path" && shape.stroke === "accent"
+    })
+    assert(curve && curve.d.indexOf(" C ") >= 0, "curve uses cubic bezier path")
+    assert(typeof chart.props.onPointerMove === "function", "chart pointer handler")
+    const baseShapeCount = chart.props.shapes.length
+    chart.props.onPointerMove({ nx: 0.5, ny: 0.5, inside: true })
     const teamHoverTree = env.contributions.panels[0].render(viewObj, panelProps)
     const hoveredChart = findNode(teamHoverTree, function (node) {
-      return node.type === "chart" && node.props.key === "chart-plan-2-today"
+      return node.type === "canvas" && node.props.key === "chart-plan-2-today"
     })
-    assert.strictEqual(hoveredChart.props.hoveredIndex, 0, "hover index is controlled")
-    hoveredChart.props.onHover(undefined)
+    assert.strictEqual(hoveredChart.props.shapes.length, baseShapeCount + 3, "hover adds guide and dot")
+    const hoveredReadout = findNode(teamHoverTree, function (node) {
+      return node.type === "row" && node.props.key === "chart-plan-2-today-readout"
+    })
+    assert.strictEqual(hoveredReadout.props.opacity, 1, "hover readout visible")
+    hoveredChart.props.onHover({ entered: false })
 
     const titlebar = env.contributions.titlebars[0]
     const pill = titlebar.show()
