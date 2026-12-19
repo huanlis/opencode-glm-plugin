@@ -691,7 +691,14 @@ async function main() {
     const hoveredChart = findNode(teamHoverTree, function (node) {
       return node.type === "canvas" && node.props.key === "chart-plan-2-today"
     })
-    assert.strictEqual(hoveredChart.props.shapes.length, baseShapeCount + 3, "hover adds guide and dot")
+    assert.strictEqual(hoveredChart.props.shapes.length, baseShapeCount, "hover dot is drawn outside the stretched canvas")
+    const dot = findNode(teamHoverTree, function (node) {
+      return node.type === "box" && node.props.key === "dot-core"
+    })
+    assert(dot, "hover dot rendered as fixed-size DOM circle")
+    assert.strictEqual(dot.props.w, 8, "hover dot width fixed")
+    assert.strictEqual(dot.props.h, 8, "hover dot height fixed")
+    assert.strictEqual(dot.props.radius, 4, "hover dot stays round")
     const hoveredReadout = findNode(teamHoverTree, function (node) {
       return node.type === "row" && node.props.key === "chart-plan-2-today-readout"
     })

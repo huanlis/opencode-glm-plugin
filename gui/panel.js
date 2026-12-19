@@ -175,8 +175,6 @@ function chartScale(buckets, zh) {
 
 const CHART_W = 350
 const CHART_H = 100
-const CHART_LEFT = 4
-const CHART_RIGHT = 346
 const CHART_TOP = 6
 const CHART_BOTTOM = 90
 
@@ -232,11 +230,10 @@ function pointerIndex(event, count) {
   } else {
     return -1
   }
-  let ratio = (nx * CHART_W - CHART_LEFT) / (CHART_RIGHT - CHART_LEFT)
-  if (ratio < 0) ratio = 0
-  if (ratio > 1) ratio = 1
+  if (nx < 0) nx = 0
+  if (nx > 0.999999) nx = 0.999999
   if (count <= 1) return 0
-  return Math.round(ratio * (count - 1))
+  return Math.min(count - 1, Math.floor(nx * count))
 }
 
 function lineChart(view, ui, state, buckets, hourTicks, chartKey) {
@@ -256,7 +253,7 @@ function lineChart(view, ui, state, buckets, hourTicks, chartKey) {
     const bucket = buckets[i] || {}
     const tokens = typeof bucket.tokens === "number" && isFinite(bucket.tokens) ? bucket.tokens : 0
     const value = tokens / units.unit
-    const x = buckets.length === 1 ? (CHART_LEFT + CHART_RIGHT) / 2 : CHART_LEFT + (i * (CHART_RIGHT - CHART_LEFT)) / (buckets.length - 1)
+    const x = ((i + 0.5) / buckets.length) * CHART_W
     const y = CHART_BOTTOM - (value / maxValue) * (CHART_BOTTOM - CHART_TOP)
     points.push({ x: x, y: y })
   }
@@ -268,31 +265,42 @@ function lineChart(view, ui, state, buckets, hourTicks, chartKey) {
   }
 
   const shapes = [
-    { kind: "line", from: [CHART_LEFT, CHART_TOP], to: [CHART_RIGHT, CHART_TOP], color: "border-weak", width: 1 },
+    { kind: "line", from: [0, CHART_TOP], to: [CHART_W, CHART_TOP], color: "border-weak", width: 1 },
     {
       kind: "line",
-      from: [CHART_LEFT, (CHART_TOP + CHART_BOTTOM) / 2],
-      to: [CHART_RIGHT, (CHART_TOP + CHART_BOTTOM) / 2],
+      from: [0, (CHART_TOP + CHART_BOTTOM) / 2],
+      to: [CHART_W, (CHART_TOP + CHART_BOTTOM) / 2],
       color: "border-weak",
       width: 1,
     },
-    { kind: "line", from: [CHART_LEFT, CHART_BOTTOM], to: [CHART_RIGHT, CHART_BOTTOM], color: "border-weak", width: 1 },
+    { kind: "line", from: [0, CHART_BOTTOM], to: [CHART_W, CHART_BOTTOM], color: "border-weak", width: 1 },
     { kind: "path", d: smoothPath(points, true), fill: "accent-subtle" },
     { kind: "path", d: smoothPath(points, false), stroke: "accent", strokeWidth: 2.2, cap: "round", join: "round" },
   ]
-  if (hovered >= 0) {
-    const hx = points[hovered].x
-    const hy = points[hovered].y
-    shapes.push({
-      kind: "line",
-      from: [hx, CHART_TOP],
-      to: [hx, CHART_BOTTOM],
-      color: "border-base",
-      width: 1,
-      dash: [4, 4],
-    })
-    shapes.push({ kind: "circle", center: [hx, hy], radius: 6, fill: "accent-subtle" })
-    shapes.push({ kind: "circle", center: [hx, hy], radius: 3.2, fill: "accent" })
+
+  const bands = []
+  for (let i = 0; i < buckets.length; i++) {
+    if (i !== hovered) {
+      bands.push(ui.box({ key: "chart-" + chartKey + "-band-" + i, grow: 1, minW: 0, h: 84 }))
+      continue
+    }
+    const yPts = (points[i].y / CHART_H) * 84
+    const dotTop = Math.max(0, Math.min(84 - 14, yPts - 7))
+    const dotChildren = []
+    if (dotTop > 0) dotChildren.push(ui.box({ key: "dot-spacer", w: 14, h: dotTop }))
+    dotChildren.push(
+      ui.box({ key: "dot-halo", w: 14, h: 14, radius: 7, fill: "accent-subtle" }, [
+        ui.box({ key: "dot-core", w: 8, h: 8, radius: 4, fill: "accent", pin: { left: 3, top: 3 } }),
+      ]),
+    )
+    bands.push(
+      ui.box({ key: "chart-" + chartKey + "-band-" + i, grow: 1, minW: 0, h: 84 }, [
+        ui.col({ key: "hover-guide", pin: { left: 0, top: 0, right: 0, bottom: 0 }, align: "center" }, [
+          ui.box({ key: "guide-line", w: 1, h: 84, fill: "border-base", opacity: 0.65 }),
+        ]),
+        ui.col({ key: "hover-dot", pin: { left: 0, top: 0, right: 0, bottom: 0 }, align: "center" }, dotChildren),
+      ]),
+    )
   }
 
   const hoveredBucket = hovered >= 0 ? buckets[hovered] || {} : null
@@ -357,9 +365,22 @@ function lineChart(view, ui, state, buckets, hourTicks, chartKey) {
     tickLabels.push(ui.text(labels[buckets.length - 1], { key: "tick-last", size: 10, color: "text-weaker" }))
   }
 
+  const plot = ui.box({ key: "chart-" + chartKey + "-plot-area", grow: 1, minW: 0, h: 84, clip: true }, [
+    canvas,
+    ui.row(
+      {
+        key: "chart-" + chartKey + "-overlay",
+        pin: { left: 0, top: 0, right: 0, bottom: 0 },
+        h: 84,
+        align: "stretch",
+      },
+      bands,
+    ),
+  ])
+
   return ui.col({ key: "chart-" + chartKey + "-wrap", w: "full", gap: 2 }, [
     readout,
-    ui.row({ key: "chart-" + chartKey + "-plot", w: "full", gap: 6, align: "center" }, [axis, canvas]),
+    ui.row({ key: "chart-" + chartKey + "-plot", w: "full", gap: 6, align: "center" }, [axis, plot]),
     ui.row({ key: "chart-" + chartKey + "-ticks", w: "full", pl: 44, gap: 4, justify: "between" }, tickLabels),
   ])
 }
