@@ -1,12 +1,33 @@
 # Changelog
 
-## Unreleased — 2026-12-18
+## 1.4.0 — 2026-12-19
+
+### 迁移到 Psychoscript GUI 插件（OpenCode Desktop 2.6.x）
 
 - 迁移到 OpenCode Desktop 2.6.x 的 Psychoscript GUI 插件格式：`gui/plugin.toml` + `init.js` + `app.js`，修复升级到 2.6.3 后旧 Electron `.cjs` 插件不再加载的问题
 - 移除 Vite / Solid / Effect 构建与旧 `src/`、`dist/` 产物；包只发布 `gui/`
 - 数据层改用宿主提供的 `Http.FetchAsync`、`Process.RunAsync`、`Store`，并在 `plugin.toml` 声明 `network` / `process` 能力
-- 面板、标题栏徽标、+ 菜单入口与设置页改用声明式 `ui.*` 节点重建；保留多套餐、额度窗口、重置倒计时、今天/7 天/30 天用量、缓存命中率与按模型分解
-- 文案迁移到 `gui/locales/{zh,zht,en}.json`；版本号与 npm 已发布版本保持一致（待发布时再统一升级）
+- 文案迁移到 `gui/locales/{zh,zht,en}.json`
+
+### 面板
+
+- 顶部页签改用宿主原生 `ui.tabs`（胶囊样式），标题、页签与刷新按钮恢复单行排列
+- 套餐等级改用 `ui.badge` 徽标显示，不再渲染成按钮
+- 用量趋势图改为平滑贝塞尔曲线（`ui.canvas`）：面积填充、网格与 Y 轴刻度；鼠标悬停显示参考线、高亮点与精确 Token 数，移出后自动隐藏
+- 曲线按数据分区居中绘制，拉宽侧栏不会在右侧溢出；悬停圆点为固定尺寸，任何宽度下都保持正圆
+- 保留多套餐、额度窗口、重置倒计时、今天 / 7 天 / 30 天用量、缓存命中率与按模型分解
+
+### 设置页
+
+- 按 2.6.4 文档重建设置页：ID 输入框不再包在自定义 Memo 中，显示后可直接点击、选中、编辑
+- 默认以圆点遮罩显示，有值时显示眼睛切换；空值不显示眼睛
+- 修复「保存并验证」一直报 `verify timeout`：应用半部改为轮询共享 `Store` 值，窗口侧监听验证结果，超时放宽到 45 秒
+- 状态刷新不再覆盖正在编辑的字段，保存后自动刷新状态与额度
+
+### 兼容性
+
+- 目标 OpenCode Desktop 2.6.x，Psychoscript 契约 `1.22`（`@opencode/plugin` 2.6.4）
+- README 增加公众号「AI码上到」关注与反馈入口
 
 ## 1.3.0 — 2026-12-07
 
